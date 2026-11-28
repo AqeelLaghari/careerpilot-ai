@@ -12,6 +12,7 @@ import time
 
 STATUSES = {"student": "Student", "graduate": "Fresh graduate", "professional": "Working professional"}
 # account status -> the questionnaire's "career_stage" answer
+MAX_SEMESTER = 8                      # degree programmes in Pakistan have 8 semesters (4 years)
 STAGE_FOR = {"student": "student", "graduate": "fresh_graduate", "professional": "working"}
 
 # App settings (Day 24), saved with the profile so they follow the user to every device.
@@ -64,8 +65,8 @@ def clean(update: dict, current: dict | None = None, year: int | None = None) ->
         elif key == "semester":
             if value in (None, ""):
                 out[key] = None
-            elif not isinstance(value, int) or not 1 <= value <= 12:
-                errors[key] = "Semester must be between 1 and 12"
+            elif not isinstance(value, int) or not 1 <= value <= MAX_SEMESTER:
+                errors[key] = f"Semester must be between 1 and {MAX_SEMESTER}"
             else:
                 out[key] = value
         elif key == "graduation_year":

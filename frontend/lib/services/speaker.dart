@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'profile_store.dart';
@@ -8,10 +9,12 @@ import 'profile_store.dart';
 /// The interviewer's voice: the free text-to-speech built into the browser (web) or the
 /// phone (Android). No internet service, no cost.
 ///
-/// Urdu interviews (Day 27): an Urdu voice reads the Urdu script (Microsoft Edge and Android
-/// have one). Chrome on a computer has none, so a Hindi voice reads the same sentence written
+/// Urdu interviews (Day 27): an Urdu voice reads the Urdu script (Microsoft Edge and Google's
+/// Android voice engine have one; on phones whose own engine has none, the app switches to
+/// Google's). Chrome on a computer has none, so a Hindi voice reads the same sentence written
 /// in Devanagari: spoken Urdu and Hindi sound the same. With neither, nothing is spoken and
-/// the subtitles stay on screen long enough to read.
+/// the subtitles stay on screen long enough to read (and the phone offers to download the
+/// Urdu voice: [openVoiceSettings]).
 class Speaker {
   Speaker({String? language}) : language = language ?? profileStore.setting('language');
 
@@ -100,10 +103,12 @@ class Speaker {
     _tts.setCompletionHandler(_finished);
     _tts.setCancelHandler(_finished);
     _tts.setErrorHandler((_) => _finished());
+    final order = language == 'ur' ? ['ur', 'hi'] : ['en'];
+    var voices = await _loadVoices(order);
+    if (!kIsWeb && language == 'ur') voices = await _urduEngine(voices, order);
+    // (after a possible engine switch: a new engine starts with its own default speed)
     await _tts.setSpeechRate(rateFor(profileStore.setting('speech_rate')));
     await _tts.setPitch(1.0);
-    final order = language == 'ur' ? ['ur', 'hi'] : ['en'];
-    final voices = await _loadVoices(order);
     for (final prefix in order) {
       final v = bestVoice(voices, prefix, wantMale: wantMale);
       if (v == null) continue;
@@ -122,6 +127,45 @@ class Speaker {
     }
   }
 
+  static const googleEngine = 'com.google.android.tts';
+
+  /// Android: many phones (e.g. Samsung) use their own voice engine, which has no Urdu voice.
+  /// Google's engine ("Speech Services by Google", on almost every Android phone) has Urdu
+  /// (Pakistan). If the phone's engine has no Urdu voice, switch this speaker to Google's
+  /// engine when it has a better one; otherwise keep the phone's engine.
+  Future<List<Map>> _urduEngine(List<Map> voices, List<String> order) async {
+    bool has(List<Map> vs, String p) => vs.any((v) => '${v['locale']}'.toLowerCase().startsWith(p));
+    if (has(voices, 'ur')) return voices;
+    try {
+      final engines = ((await _tts.getEngines) as List?)?.map((e) => '$e').toList() ?? [];
+      final current = '${await _tts.getDefaultEngine}';
+      if (!engines.contains(googleEngine) || current == googleEngine) return voices;
+      await _tts.setEngine(googleEngine);
+      final google = await _loadVoices(order);
+      if (has(google, 'ur') || (has(google, 'hi') && !has(voices, 'hi'))) return google;
+      await _tts.setEngine(current); // Google is no better here: back to the phone's engine
+    } catch (_) {}
+    return voices;
+  }
+
+  /// Android: open the screen where the phone downloads voices (Google's "Install voice data",
+  /// or the text-to-speech settings). Returns false where that is not possible (web).
+  static Future<bool> openVoiceSettings() async {
+    if (kIsWeb) return false;
+    try {
+      return await const MethodChannel('careerpilot/tts').invokeMethod<bool>('openVoiceSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// A phone voice that can speak now: installed on the phone, or an online voice.
+  /// (Android lists voices that are not downloaded yet; those stay silent.)
+  static bool usable(Map v) {
+    final features = '${v['features'] ?? ''}';
+    return !features.contains('notInstalled') || '${v['network_required']}' == '1';
+  }
+
   /// The browser's / phone's voice list. Chrome fills it a moment AFTER the page opens, so right
   /// after a fresh page load it is still empty (that was the "this browser has no Urdu voice" note
   /// that went away after a refresh). So ask again every 250 ms for up to 3 s until it arrives,
@@ -130,7 +174,8 @@ class Speaker {
   Future<List<Map>> _loadVoices(List<String> prefixes) async {
     Future<List<Map>> fetch() async {
       try {
-        return ((await _tts.getVoices) as List?)?.cast<Map>() ?? [];
+        final all = ((await _tts.getVoices) as List?)?.cast<Map>() ?? [];
+        return all.where(usable).toList();
       } catch (_) {
         return []; // keep the default voice
       }

@@ -41,6 +41,14 @@ def test_names_in_any_alphabet_and_with_initials():
         assert ap.clean({"full_name": name})["full_name"] == name
 
 
+def test_semester_is_1_to_8():
+    assert ap.clean({"status": "student", "semester": 8})["semester"] == 8
+    for bad in (0, 9, 12):
+        with pytest.raises(ap.ProfileError) as e:
+            ap.clean({"status": "student", "semester": bad})
+        assert "between 1 and 8" in e.value.errors["semester"]
+
+
 def test_semester_dropped_for_graduates():
     p = ap.clean({"status": "student", "semester": 5})
     assert "semester" not in ap.clean({"status": "graduate"}, p)
