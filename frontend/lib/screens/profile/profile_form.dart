@@ -20,7 +20,8 @@ class ProfileFormData extends ChangeNotifier {
     github.text = s('github');
     phone.text = s('phone');
     status = start['status'] as String?;
-    semester = start['semester'] as int?;
+    final sem = start['semester'] as int?;
+    semester = sem != null && sem >= 1 && sem <= maxSemester ? sem : null; // older profiles allowed up to 12
     graduationYear = start['graduation_year'] as int?;
   }
 
@@ -36,6 +37,9 @@ class ProfileFormData extends ChangeNotifier {
   int? semester;
   int? graduationYear;
   Map<String, String> errors = {};
+
+  /// Degree programmes in Pakistan have 8 semesters (4 years).
+  static const maxSemester = 8;
 
   static const aboutFields = {'full_name', 'status', 'university', 'degree', 'semester', 'graduation_year', 'city'};
 
@@ -175,7 +179,10 @@ class AboutYouSection extends StatelessWidget {
                     child: DropdownButtonFormField<int>(
                       initialValue: data.semester,
                       decoration: _deco('Semester', Icons.timeline, e['semester']),
-                      items: [for (var s = 1; s <= 12; s++) DropdownMenuItem(value: s, child: Text('Semester $s'))],
+                      items: [
+                        for (var s = 1; s <= ProfileFormData.maxSemester; s++)
+                          DropdownMenuItem(value: s, child: Text('Semester $s')),
+                      ],
                       onChanged: (v) => data.set(() => data.semester = v),
                     ),
                   ),

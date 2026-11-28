@@ -24,4 +24,16 @@ void main() {
     expect(Speaker.bestVoice(chrome, 'hi', wantMale: false)?['name'], 'Google हिन्दी');
     expect(Speaker.bestVoice(chrome, 'en', wantMale: true)?['name'], contains('David'));
   });
+
+  test('Android: voices that are not downloaded are skipped, online ones are kept', () {
+    // What Google's engine reports on a phone without the Urdu voice data
+    final google = <Map>[
+      {'name': 'ur-pk-x-cfn-local', 'locale': 'ur-PK', 'features': 'notInstalled', 'network_required': '0'},
+      {'name': 'ur-pk-x-cfn-network', 'locale': 'ur-PK', 'features': 'notInstalled', 'network_required': '1'},
+      {'name': 'hi-in-x-hia-local', 'locale': 'hi-IN', 'features': '', 'network_required': '0'},
+    ];
+    final usable = google.where(Speaker.usable).map((v) => v['name']).toList();
+    expect(usable, ['ur-pk-x-cfn-network', 'hi-in-x-hia-local']);
+    expect(Speaker.usable(edge.first), isTrue); // browsers report no features: always usable
+  });
 }

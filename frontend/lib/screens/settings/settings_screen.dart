@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../services/profile_store.dart';
@@ -17,6 +18,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Speaker? _sample;
   bool _playing = false;
   String? _voiceNote; // which voice the sample used
+  String? _sampleMode; // 'en' / 'ur' / 'hi' / 'none' of the last sample
 
   @override
   void dispose() {
@@ -41,7 +43,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final voice = _sample = Speaker(); // a new speaker picks up the current voice settings
     setState(() => _playing = true);
     final mode = await voice.ready();
-    if (mounted) setState(() => _voiceNote = _describe(mode, voice.voiceName));
+    if (mounted) {
+      setState(() {
+        _voiceNote = _describe(mode, voice.voiceName);
+        _sampleMode = voice.language == 'ur' ? mode : null;
+      });
+    }
     final name = profileStore.firstName;
     if (voice.language == 'ur') {
       await voice.sayLine(
@@ -60,9 +67,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   static String _describe(String mode, String? name) => switch (mode) {
     'ur' => 'Urdu voice: $name',
-    'hi' =>
+    'hi' when kIsWeb =>
       'No Urdu voice in this browser, so a Hindi voice reads Urdu: $name. Microsoft Edge or Android has a real Urdu voice.',
-    'none' => 'No Urdu or Hindi voice in this browser: Urdu questions will be shown as text only.',
+    'hi' =>
+      'No Urdu voice on this phone yet, so a Hindi voice reads Urdu: $name. Tap "Get Urdu voice" for the real one.',
+    'none' when kIsWeb => 'No Urdu or Hindi voice in this browser: Urdu questions will be shown as text only.',
+    'none' =>
+      'No Urdu voice on this phone yet: tap "Get Urdu voice", download Urdu (Pakistan), then play the sample again.',
     _ => 'Voice: ${name ?? 'browser default'}',
   };
 
@@ -135,6 +146,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       if (_voiceNote != null) ...[
                         const SizedBox(height: 8),
                         Text(_voiceNote!, style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.4)),
+                      ],
+                      if (!kIsWeb && (_sampleMode == 'hi' || _sampleMode == 'none')) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: Speaker.openVoiceSettings,
+                          icon: const Icon(Icons.download, size: 18),
+                          label: const Text('Get Urdu voice'),
+                        ),
                       ],
                     ],
                   ),

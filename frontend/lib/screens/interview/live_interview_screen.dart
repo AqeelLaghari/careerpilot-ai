@@ -379,6 +379,24 @@ class _LiveInterviewScreenState extends State<LiveInterviewScreen> {
     ],
   );
 
+  /// Android: open the phone's voice download screen. The voice is chosen when an interview
+  /// starts, so after downloading the user goes back and starts a new interview.
+  Future<void> _getUrduVoice() async {
+    final opened = await Speaker.openVoiceSettings();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text(
+          opened
+              ? 'Download "Urdu (Pakistan)", then come back, leave this screen and start the interview again.'
+              : 'Open Settings > Accessibility (or General management) > Text-to-speech > Preferred engine: '
+                    'Speech Services by Google > Install voice data > Urdu (Pakistan). Then start the interview again.',
+        ),
+      ),
+    );
+  }
+
   /// Urdu interview: what to expect, and a warning when this device has no voice to speak it.
   Widget _urduNote() {
     final (text, colour, icon) = switch (_voiceMode) {
@@ -388,21 +406,35 @@ class _LiveInterviewScreenState extends State<LiveInterviewScreen> {
         AppColors.good,
         Icons.translate,
       ),
-      'hi' => (
+      'hi' when kIsWeb => (
         'Interview in Urdu. Answer in Urdu, or mix in English words as you normally would. This browser has no '
             'Urdu voice, so a Hindi voice reads the questions (spoken, it sounds the same). Microsoft Edge or '
             'the Android app has a real Urdu voice.',
         AppColors.warn,
         Icons.record_voice_over_outlined,
       ),
-      _ => (
+      'hi' => (
+        'Interview in Urdu. Answer in Urdu, or mix in English words as you normally would. This phone has no '
+            'Urdu voice yet, so a Hindi voice reads the questions (spoken, it sounds the same). For the real Urdu '
+            'voice tap "Get Urdu voice", download Urdu (Pakistan), then come back and start again.',
+        AppColors.warn,
+        Icons.record_voice_over_outlined,
+      ),
+      _ when kIsWeb => (
         'This browser has no Urdu (or Hindi) voice, so the questions will appear as text only. '
             'Use Microsoft Edge or the Android app to hear them, or switch the interview language to '
             'English in Settings.',
         AppColors.bad,
         Icons.volume_off_outlined,
       ),
+      _ => (
+        'This phone has no Urdu voice yet, so the questions will appear as text only. Tap "Get Urdu voice", '
+            'download Urdu (Pakistan) (it is free, about 30 MB), then come back and start again.',
+        AppColors.bad,
+        Icons.volume_off_outlined,
+      ),
     };
+    final offerDownload = !kIsWeb && _voiceMode != 'ur';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -415,7 +447,21 @@ class _LiveInterviewScreenState extends State<LiveInterviewScreen> {
           Icon(icon, size: 20, color: colour),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(text, style: TextStyle(color: AppColors.text, height: 1.4)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(text, style: TextStyle(color: AppColors.text, height: 1.4)),
+                if (offerDownload)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      onPressed: _getUrduVoice,
+                      icon: const Icon(Icons.download, size: 18),
+                      label: const Text('Get Urdu voice'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
